@@ -1,45 +1,269 @@
-import { ArrowRight, BarChart3, Building2, Flag, FolderCog, Gamepad2, Globe2, ShieldCheck, Trophy, UsersRound } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowRight, BarChart3, FolderCog, Plus, ShieldCheck, Trophy, UsersRound, X } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useBranches, useCountries, usePrograms, useSports } from '../../admin/data/adminHooks';
+import { useCoaches, useCreateProgram, useCreateSport, useGroups, usePlayers, usePrograms, useSports } from '../../admin/data/adminHooks';
 import { PageHeader } from '../../components/admin/AdminUI';
 import { BilingualText, bi } from '../../components/bilingual/BilingualText';
-import { EnterpriseEmpty, EnterpriseProgress, EnterpriseSelect, EnterpriseStatus, EnterpriseToolbar, PreviewNotice } from '../../components/enterprise/EnterpriseUI';
+import { EnterpriseEmpty, EnterpriseSelect, EnterpriseStatus, EnterpriseToolbar, PreviewNotice } from '../../components/enterprise/EnterpriseUI';
 import { UiPreviewState } from '../../components/ui/UiPrimitives';
-import { demoBranches, demoCountries } from '../../data/demo/business';
-import { demoPlayers } from '../../data/demo/players';
-import { demoPrograms } from '../../data/demo/programs';
-import { demoSports } from '../../data/demo/sports';
-import { demoTrainingGroups } from '../../data/demo/trainingGroups';
-import { getSport } from '../../data/demo/selectors';
+import { Sports3DIcon } from '../../design/sports3d';
 import { getSportPreviewMedia } from '../../data/media';
+import { UosSelectField, UosTextAreaField, UosTextField } from '../../components/fields/UosFields';
+
+const knownSportIds = new Set(['football', 'basketball', 'swimming', 'tennis', 'gymnastics', 'martial-arts']);
+const emptySportDraft = { nameEn: '', nameAr: '', descriptionEn: '', descriptionAr: '', ageGroupEn: '', ageGroupAr: '', icon: 'trophy' };
+const emptyProgramDraft = { nameEn: '', nameAr: '', descriptionEn: '', descriptionAr: '', sportId: '', ageGroupEn: '', ageGroupAr: '', levelEn: '', levelAr: '' };
+
+function ModalShell({ title, onClose, children }: { title: { en: string; ar: string }; onClose: () => void; children: React.ReactNode }) {
+  return <div className="admin-modal-backdrop" role="presentation" onMouseDown={onClose}><section className="admin-modal" role="dialog" aria-modal="true" aria-label={`${title.en} | ${title.ar}`} onMouseDown={event => event.stopPropagation()}><div className="modal-head"><div><BilingualText value={title} /><small><BilingualText value={bi('Browser-persistent Preview record', 'سجل معاينة محفوظ في المتصفح')} /></small></div><button type="button" className="admin-icon-button" onClick={onClose} aria-label="Close | إغلاق"><X /></button></div><div className="preview-warning"><BilingualText value={bi('Saving writes to Preview data in this browser only; it does not claim a production backend write.', 'الحفظ يكتب في بيانات المعاينة بهذا المتصفح فقط؛ ولا يدعي الكتابة في نظام خلفي إنتاجي.')} /></div>{children}</section></div>;
+}
 
 export function AdminSportsPage() {
   const [query, setQuery] = useState('');
-  const { data, loading, error } = useSports({ page: 1, pageSize: 50 });
+  const [showCreate, setShowCreate] = useState(false);
+  const [draft, setDraft] = useState(emptySportDraft);
+  const [formError, setFormError] = useState('');
+  const [savedNotice, setSavedNotice] = useState(false);
+  const { data, loading, error } = useSports({ page: 1, pageSize: 200 });
+  const { data: groupsData } = useGroups({ page: 1, pageSize: 500 });
+  const { data: playersData } = usePlayers({ page: 1, pageSize: 1000 });
+  const { data: coachesData } = useCoaches({ page: 1, pageSize: 500 });
+  const { data: programsData } = usePrograms({ page: 1, pageSize: 500 });
+  const { create, loading: createLoading } = useCreateSport();
   const sports = (data?.items ?? []).filter(sport => `${sport.name.en} ${sport.name.ar}`.toLowerCase().includes(query.toLowerCase()));
-  return <div className="admin-page"><PageHeader icon={Trophy} eyebrow={bi('Sports Management Center', 'مركز إدارة الرياضات')} title={bi('Sports', 'الرياضات')} description={bi('Manage sport identity, media, programs, groups and linked athlete reach from one preview cockpit.', 'أدر هوية الرياضة والوسائط والبرامج والمجموعات وانتشار الرياضيين من مركز معاينة واحد.')} actions={<PreviewNotice />} /><EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search sports', 'البحث عن الرياضات')} resultCount={bi(`${sports.length} sports`, `${sports.length} رياضات`)} />{loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading sports', 'جارٍ تحميل الرياضات')} description={bi('Preparing the organization preview.', 'جارٍ تجهيز معاينة المؤسسة.')} /></div>}{error && <div className="enterprise-panel"><UiPreviewState title={bi('Sports unavailable', 'تعذر عرض الرياضات')} description={bi('The preview gateway returned an error.', 'أعاد مصدر المعاينة خطأً.')} /></div>} {!loading && !error && <section className="enterprise-grid-3">{sports.map(sport => { const groups = demoTrainingGroups.filter(group => group.sportId === sport.id); const players = demoPlayers.filter(player => player.sportId === sport.id); const coaches = new Set(groups.flatMap(group => group.coachIds)); const media = getSportPreviewMedia(sport.id); return <article className="enterprise-panel organization-card" key={sport.id}>{media && <img className="organization-card-media" src={media.url} alt={`${media.altEn} | ${media.altAr}`} />}<div className="organization-card-head"><span className="portal-card-icon"><Trophy size={18} /></span><EnterpriseStatus label={bi('Active', 'نشط')} tone="active" /></div><h2><BilingualText value={sport.name} /></h2><p><BilingualText value={sport.description} /></p><div className="organization-stat-grid"><span><UsersRound size={13} /><BilingualText value={bi('Players', 'اللاعبون')} /><strong>{players.length}</strong></span><span><ShieldCheck size={13} /><BilingualText value={bi('Coaches', 'المدربون')} /><strong>{coaches.size}</strong></span><span><FolderCog size={13} /><BilingualText value={bi('Programs', 'البرامج')} /><strong>{sport.programIds.length}</strong></span><span><BarChart3 size={13} /><BilingualText value={bi('Metrics', 'المؤشرات')} /><strong>5</strong></span></div><Link className="admin-link-button" to={`/admin/sports/${sport.id}`}><BilingualText value={bi('Open sport cockpit', 'فتح مركز الرياضة')} /><ArrowRight size={14} /></Link></article>; })}</section>}{!loading && !error && !sports.length && <EnterpriseEmpty title={bi('No sports match', 'لا تطابق أي رياضات')} description={bi('Try a different search term.', 'جرب مصطلح بحث آخر.')} />}</div>;
-}
+  const setField = (field: keyof typeof emptySportDraft, value: string) => setDraft(current => ({ ...current, [field]: value }));
+  const closeCreate = () => { if (!createLoading) setShowCreate(false); };
+  const submit = async () => {
+    if (!draft.nameEn.trim() || !draft.nameAr.trim()) { setFormError('Sport name is required in both languages. | اسم الرياضة مطلوب باللغتين.'); return; }
+    setFormError('');
+    const ageGroups = draft.ageGroupEn.trim() || draft.ageGroupAr.trim() ? [{ en: draft.ageGroupEn.trim(), ar: draft.ageGroupAr.trim() }] : [];
+    await create({ name: { en: draft.nameEn.trim(), ar: draft.nameAr.trim() }, description: { en: draft.descriptionEn.trim(), ar: draft.descriptionAr.trim() }, ageGroups, programIds: [], icon: draft.icon.trim() || 'trophy', status: 'active' });
+    setDraft(emptySportDraft); setShowCreate(false); setSavedNotice(true);
+  };
 
-export function AdminBranchesPage() {
-  const [query, setQuery] = useState('');
-  const [country, setCountry] = useState('all');
-  const { data, loading, error } = useBranches({ page: 1, pageSize: 50 });
-  const branches = (data?.items ?? []).filter(branch => (country === 'all' || branch.countryId === country) && `${branch.name.en} ${branch.name.ar} ${branch.id}`.toLowerCase().includes(query.toLowerCase()));
-  return <div className="admin-page"><PageHeader icon={Building2} eyebrow={bi('Branch Management', 'إدارة الفروع')} title={bi('Branches', 'الفروع')} description={bi('A multi-country branch cockpit for sports, programs, rosters, coaches and readiness.', 'مركز فروع متعدد الدول للرياضات والبرامج والقوائم والمدربين والجاهزية.')} actions={<PreviewNotice />} /><EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search branches or IDs', 'البحث عن الفروع أو المعرفات')} filters={<EnterpriseSelect label={bi('Country', 'الدولة')} value={country} onChange={setCountry} options={[{ value: 'all', label: bi('All countries', 'كل الدول') }, ...demoCountries.map(item => ({ value: item.id, label: item.name }))]} />} resultCount={bi(`${branches.length} branches`, `${branches.length} فروع`)} />{loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading branches', 'جارٍ تحميل الفروع')} description={bi('Preparing the branch preview.', 'جارٍ تجهيز معاينة الفروع.')} /></div>}{error && <div className="enterprise-panel"><UiPreviewState title={bi('Branches unavailable', 'تعذر عرض الفروع')} description={bi('The preview gateway returned an error.', 'أعاد مصدر المعاينة خطأً.')} /></div>}{!loading && !error && <section className="enterprise-grid-2">{branches.map(branch => { const readiness = Math.round((branch.sportCount / Math.max(demoSports.length, 1) * 30) + (branch.programCount / 4 * 25) + (branch.groupCount / 4 * 25) + (branch.playerCount / 8 * 20)); const countryName = demoCountries.find(item => item.id === branch.countryId)?.name ?? bi(branch.countryId, branch.countryId); return <article className="enterprise-panel organization-card" key={branch.id}><div className="organization-card-head"><span className="portal-card-icon"><Building2 size={18} /></span><EnterpriseStatus label={bi('Active', 'نشط')} tone="active" /></div><h2><BilingualText value={branch.name} /></h2><p className="organization-subline"><Globe2 size={13} /><BilingualText value={countryName} /></p><div className="organization-stat-grid"><span><Trophy size={13} /><BilingualText value={bi('Sports', 'الرياضات')} /><strong>{branch.sportCount}</strong></span><span><UsersRound size={13} /><BilingualText value={bi('Players', 'اللاعبون')} /><strong>{branch.playerCount}</strong></span><span><ShieldCheck size={13} /><BilingualText value={bi('Coaches', 'المدربون')} /><strong>{branch.coachCount}</strong></span><span><FolderCog size={13} /><BilingualText value={bi('Programs', 'البرامج')} /><strong>{branch.programCount}</strong></span></div><EnterpriseProgress value={readiness} label={bi('Readiness signal', 'مؤشر الجاهزية')} /><Link className="admin-link-button" to={`/admin/branches/${branch.id}`}><BilingualText value={bi('Open branch cockpit', 'فتح مركز تحكم الفرع')} /><ArrowRight size={14} /></Link></article>; })}</section>}{!loading && !error && !branches.length && <EnterpriseEmpty title={bi('No branches match', 'لا تطابق أي فروع')} description={bi('Reset the country filter or search term.', 'أعد ضبط فلتر الدولة أو مصطلح البحث.')} />}</div>;
-}
-
-export function AdminCountriesPage() {
-  const [query, setQuery] = useState('');
-  const { data, loading, error } = useCountries({ page: 1, pageSize: 50 });
-  const countries = (data?.items ?? []).filter(country => `${country.name.en} ${country.name.ar} ${country.code}`.toLowerCase().includes(query.toLowerCase()));
-  return <div className="admin-page"><PageHeader icon={Flag} eyebrow={bi('Organization Hierarchy', 'التسلسل التنظيمي')} title={bi('Countries', 'الدول')} description={bi('Review country-level coverage across preview branches, sports and players.', 'راجع التغطية على مستوى الدول عبر الفروع والرياضات واللاعبين التجريبيين.')} actions={<PreviewNotice />} /><EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search countries or codes', 'البحث عن الدول أو الرموز')} resultCount={bi(`${countries.length} countries`, `${countries.length} دول`)} />{loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading countries', 'جارٍ تحميل الدول')} description={bi('Preparing the organization hierarchy.', 'جارٍ تجهيز التسلسل التنظيمي.')} /></div>}{error && <div className="enterprise-panel"><UiPreviewState title={bi('Countries unavailable', 'تعذر عرض الدول')} description={bi('The preview gateway returned an error.', 'أعاد مصدر المعاينة خطأً.')} /></div>}{!loading && !error && <section className="enterprise-grid-2">{countries.map(country => { const branches = demoBranches.filter(branch => branch.countryId === country.id); const players = new Set(branches.flatMap(branch => branch.playerIds)); const sports = new Set(branches.flatMap(branch => branch.sportIds)); return <article className="enterprise-panel organization-card" key={country.id}><div className="organization-card-head"><span className="portal-card-icon"><Flag size={18} /></span><EnterpriseStatus label={bi('Active', 'نشط')} tone="active" /></div><h2><BilingualText value={country.name} /></h2><p className="organization-subline"><Globe2 size={13} /><span>{country.code}</span></p><div className="organization-stat-grid"><span><Building2 size={13} /><BilingualText value={bi('Branches', 'الفروع')} /><strong>{branches.length}</strong></span><span><UsersRound size={13} /><BilingualText value={bi('Players', 'اللاعبون')} /><strong>{players.size}</strong></span><span><Trophy size={13} /><BilingualText value={bi('Sports', 'الرياضات')} /><strong>{sports.size}</strong></span><span><Gamepad2 size={13} /><BilingualText value={bi('Programs', 'البرامج')} /><strong>{new Set(branches.flatMap(branch => branch.programIds)).size}</strong></span></div><Link className="admin-link-button" to={`/admin/countries/${country.id}`}><BilingualText value={bi('Open country cockpit', 'فتح مركز الدولة')} /><ArrowRight size={14} /></Link></article>; })}</section>}{!loading && !error && !countries.length && <EnterpriseEmpty title={bi('No countries match', 'لا تطابق أي دول')} description={bi('Try a different search term.', 'جرب مصطلح بحث آخر.')} />}</div>;
+  return <div className="admin-page">
+    <PageHeader icon={Trophy} eyebrow={bi('Sports Management Center', 'مركز إدارة الرياضات')} title={bi('Sports', 'الرياضات')} description={bi('Manage sport identity, programs, groups, coaches and athlete reach from one Admin data source.', 'أدر هوية الرياضة والبرامج والمجموعات والمدربين وانتشار الرياضيين من مصدر بيانات إدارة واحد.')} actions={<div className="admin-header-actions"><PreviewNotice /><button className="admin-primary-button" onClick={() => { setFormError(''); setShowCreate(true); }}><Plus /><BilingualText value={bi('Add Sport', 'إضافة رياضة')} /></button></div>} />
+    {savedNotice && <div className="preview-warning" role="status"><BilingualText value={bi('Sport saved to Preview data.', 'تم حفظ الرياضة في بيانات المعاينة.')} /></div>}
+    <EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search sports', 'البحث عن الرياضات')} resultCount={bi(`${sports.length} sports`, `${sports.length} رياضات`)} />
+    {loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading sports', 'جارٍ تحميل الرياضات')} description={bi('Reading the Admin data gateway.', 'جارٍ قراءة بوابة بيانات الإدارة.')} /></div>}
+    {error && <div className="enterprise-panel"><UiPreviewState title={bi('Sports unavailable', 'تعذر عرض الرياضات')} description={bi('The Admin data gateway returned an error.', 'أعادت بوابة بيانات الإدارة خطأً.')} /></div>}
+    {!loading && !error && <section className="enterprise-grid-3">{sports.map(sport => {
+      const groups = groupsData.items.filter(group => group.sportId === sport.id);
+      const players = playersData.items.filter(player => player.sportId === sport.id);
+      const coaches = coachesData.items.filter(coach => coach.sportIds.includes(sport.id));
+      const programs = programsData.items.filter(program => program.sportId === sport.id);
+      const media = getSportPreviewMedia(sport.id);
+      return <article className="enterprise-panel organization-card" key={sport.id}>{media && <img className="organization-card-media" src={media.url} alt={`${media.altEn} | ${media.altAr}`} />}<div className="organization-card-head"><span className="portal-card-icon">{knownSportIds.has(sport.id) ? <Sports3DIcon sport={sport.id as 'football' | 'basketball' | 'swimming' | 'tennis' | 'gymnastics' | 'martial-arts'} size="sm" decorative /> : <Trophy size={20} />}</span><EnterpriseStatus label={sport.status === 'active' ? bi('Active', 'نشط') : bi('Inactive', 'غير نشط')} tone={sport.status === 'active' ? 'active' : 'neutral'} /></div><h2><BilingualText value={sport.name} /></h2><p><BilingualText value={sport.description} /></p><div className="organization-stat-grid"><span><UsersRound size={13} /><BilingualText value={bi('Players', 'اللاعبون')} /><strong>{players.length}</strong></span><span><ShieldCheck size={13} /><BilingualText value={bi('Coaches', 'المدربون')} /><strong>{coaches.length}</strong></span><span><FolderCog size={13} /><BilingualText value={bi('Programs', 'البرامج')} /><strong>{programs.length}</strong></span><span><BarChart3 size={13} /><BilingualText value={bi('Groups', 'المجموعات')} /><strong>{groups.length}</strong></span></div><Link className="admin-link-button" to={`/admin/sports/${sport.id}`}><BilingualText value={bi('Open sport cockpit', 'فتح مركز الرياضة')} /><ArrowRight size={14} /></Link></article>;
+    })}</section>}
+    {!loading && !error && !sports.length && <EnterpriseEmpty title={bi('No sports match', 'لا تطابق أي رياضات')} description={bi('Try a different search term.', 'جرب مصطلح بحث آخر.')} />}
+    {showCreate && <ModalShell title={bi('Add Sport', 'إضافة رياضة')} onClose={closeCreate}>
+      {formError && <p className="form-error" role="alert">{formError}</p>}
+      <div className="uos-form-grid">
+        <UosTextField
+          label={bi('Sport name (English)', 'اسم الرياضة (إنجليزي)')}
+          value={draft.nameEn}
+          onChange={e => setField('nameEn', e.target.value)}
+          required
+          disabled={createLoading}
+          dir="ltr"
+          autoComplete="off"
+        />
+        <UosTextField
+          label={bi('Sport name (Arabic)', 'اسم الرياضة (عربي)')}
+          value={draft.nameAr}
+          onChange={e => setField('nameAr', e.target.value)}
+          required
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+          autoComplete="off"
+        />
+        <UosTextAreaField
+          label={bi('Description (English)', 'الوصف (إنجليزي)')}
+          value={draft.descriptionEn}
+          onChange={value => setField('descriptionEn', value)}
+          rows={3}
+          optional
+          disabled={createLoading}
+          dir="ltr"
+        />
+        <UosTextAreaField
+          label={bi('Description (Arabic)', 'الوصف (عربي)')}
+          value={draft.descriptionAr}
+          onChange={value => setField('descriptionAr', value)}
+          rows={3}
+          optional
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+        />
+        <UosTextField
+          label={bi('Initial age group (English)', 'الفئة العمرية الأولية (إنجليزي)')}
+          value={draft.ageGroupEn}
+          onChange={e => setField('ageGroupEn', e.target.value)}
+          placeholder="U12"
+          optional
+          disabled={createLoading}
+          dir="ltr"
+        />
+        <UosTextField
+          label={bi('Initial age group (Arabic)', 'الفئة العمرية الأولية (عربي)')}
+          value={draft.ageGroupAr}
+          onChange={e => setField('ageGroupAr', e.target.value)}
+          placeholder="تحت 12"
+          optional
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+        />
+        <UosTextField
+          label={bi('Icon key', 'مفتاح الأيقونة')}
+          value={draft.icon}
+          onChange={e => setField('icon', e.target.value)}
+          helper={bi('Internal icon key only; it does not change the official brand logo.', 'مفتاح داخلي للأيقونة فقط؛ ولا يغيّر شعار المؤسسة الرسمي.')}
+          disabled={createLoading}
+          dir="ltr"
+        />
+      </div>
+      <div className="dialog-actions">
+        <button className="admin-secondary-button" disabled={createLoading} onClick={closeCreate}><BilingualText value={bi('Cancel', 'إلغاء')} /></button>
+        <button className="admin-primary-button" disabled={createLoading} onClick={() => void submit()}><BilingualText value={bi(createLoading ? 'Saving…' : 'Save Sport', createLoading ? 'جارٍ الحفظ…' : 'حفظ الرياضة')} /></button>
+      </div>
+    </ModalShell>}
+  </div>;
 }
 
 export function AdminProgramsPage() {
   const [query, setQuery] = useState('');
-  const [sport, setSport] = useState('all');
-  const { data, loading, error } = usePrograms({ page: 1, pageSize: 50 });
-  const programs = (data?.items ?? []).filter(program => (sport === 'all' || program.sportId === sport) && `${program.name.en} ${program.name.ar}`.toLowerCase().includes(query.toLowerCase()));
-  return <div className="admin-page"><PageHeader icon={FolderCog} eyebrow={bi('Program Management', 'إدارة البرامج')} title={bi('Programs', 'البرامج')} description={bi('Connect sports, groups, levels and athlete development through a clear preview catalogue.', 'اربط الرياضات والمجموعات والمستويات وتطور الرياضيين عبر كتالوج معاينة واضح.')} actions={<PreviewNotice />} /><EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search programs', 'البحث عن البرامج')} filters={<EnterpriseSelect label={bi('Sport', 'الرياضة')} value={sport} onChange={setSport} options={[{ value: 'all', label: bi('All sports', 'كل الرياضات') }, ...demoSports.map(item => ({ value: item.id, label: item.name }))]} />} resultCount={bi(`${programs.length} programs`, `${programs.length} برامج`)} />{loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading programs', 'جارٍ تحميل البرامج')} description={bi('Preparing the program catalogue.', 'جارٍ تجهيز كتالوج البرامج.')} /></div>}{error && <div className="enterprise-panel"><UiPreviewState title={bi('Programs unavailable', 'تعذر عرض البرامج')} description={bi('The preview gateway returned an error.', 'أعاد مصدر المعاينة خطأً.')} /></div>}{!loading && !error && <section className="enterprise-grid-3">{programs.map(program => { const groups = demoTrainingGroups.filter(group => group.programIds.includes(program.id)); const players = demoPlayers.filter(player => groups.some(group => group.id === player.groupId)); const source = demoPrograms.find(item => item.id === program.id); return <article className="enterprise-panel organization-card" key={program.id}><div className="organization-card-head"><span className="portal-card-icon"><FolderCog size={18} /></span><EnterpriseStatus label={bi('Active', 'نشط')} tone="active" /></div><h2><BilingualText value={program.name} /></h2><p><BilingualText value={program.description} /></p><div className="program-pill-list">{(source?.pillars ?? program.ageGroups).map(pillar => <span key={pillar.en}><BilingualText value={pillar} /></span>)}</div><div className="organization-stat-grid"><span><Trophy size={13} /><BilingualText value={bi('Sport', 'الرياضة')} /><strong>{getSport(program.sportId)?.name.en ?? program.sportId}</strong></span><span><UsersRound size={13} /><BilingualText value={bi('Groups', 'المجموعات')} /><strong>{groups.length}</strong></span><span><UsersRound size={13} /><BilingualText value={bi('Players', 'اللاعبون')} /><strong>{players.length}</strong></span><span><BarChart3 size={13} /><BilingualText value={bi('Level', 'المستوى')} /><strong>{program.level.en}</strong></span></div><Link className="admin-link-button" to={`/admin/programs/${program.id}`}><BilingualText value={bi('Open program cockpit', 'فتح مركز البرنامج')} /><ArrowRight size={14} /></Link></article>; })}</section>}{!loading && !error && !programs.length && <EnterpriseEmpty title={bi('No programs match', 'لا تطابق أي برامج')} description={bi('Try another sport or search term.', 'جرب رياضة أو مصطلح بحث آخر.')} />}</div>;
+  const [sportFilter, setSportFilter] = useState('all');
+  const [showCreate, setShowCreate] = useState(false);
+  const [draft, setDraft] = useState(emptyProgramDraft);
+  const [formError, setFormError] = useState('');
+  const [savedNotice, setSavedNotice] = useState(false);
+  const { data, loading, error } = usePrograms({ page: 1, pageSize: 300 });
+  const { data: sportsData } = useSports({ page: 1, pageSize: 200 });
+  const { data: groupsData } = useGroups({ page: 1, pageSize: 500 });
+  const { data: playersData } = usePlayers({ page: 1, pageSize: 1000 });
+  const { create, loading: createLoading } = useCreateProgram();
+  const sports = sportsData.items;
+  const programs = (data?.items ?? []).filter(program => (sportFilter === 'all' || program.sportId === sportFilter) && `${program.name.en} ${program.name.ar}`.toLowerCase().includes(query.toLowerCase()));
+  const setField = (field: keyof typeof emptyProgramDraft, value: string) => setDraft(current => ({ ...current, [field]: value }));
+  const closeCreate = () => { if (!createLoading) setShowCreate(false); };
+  const submit = async () => {
+    if (!draft.nameEn.trim() || !draft.nameAr.trim() || !draft.sportId || !draft.levelEn.trim() || !draft.levelAr.trim()) { setFormError('Program name, sport, and level are required. | اسم البرنامج والرياضة والمستوى مطلوبة.'); return; }
+    setFormError('');
+    const ageGroups = draft.ageGroupEn.trim() || draft.ageGroupAr.trim() ? [{ en: draft.ageGroupEn.trim(), ar: draft.ageGroupAr.trim() }] : [];
+    await create({ name: { en: draft.nameEn.trim(), ar: draft.nameAr.trim() }, sportId: draft.sportId, description: { en: draft.descriptionEn.trim(), ar: draft.descriptionAr.trim() }, ageGroups, level: { en: draft.levelEn.trim(), ar: draft.levelAr.trim() }, status: 'active' });
+    setDraft(emptyProgramDraft); setShowCreate(false); setSavedNotice(true);
+  };
+
+  return <div className="admin-page">
+    <PageHeader icon={FolderCog} eyebrow={bi('Program Management', 'إدارة البرامج')} title={bi('Programs', 'البرامج')} description={bi('Connect sports, groups, levels and athlete development through live Admin gateway records.', 'اربط الرياضات والمجموعات والمستويات وتطور الرياضيين عبر سجلات بوابة الإدارة الحية.')} actions={<div className="admin-header-actions"><PreviewNotice /><button className="admin-primary-button" onClick={() => { setFormError(''); setShowCreate(true); }}><Plus /><BilingualText value={bi('Add Program', 'إضافة برنامج')} /></button></div>} />
+    {savedNotice && <div className="preview-warning" role="status"><BilingualText value={bi('Program saved to Preview data and linked to its sport.', 'تم حفظ البرنامج في بيانات المعاينة وربطه بالرياضة المحددة.')} /></div>}
+    <EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search programs', 'البحث عن البرامج')} filters={<EnterpriseSelect label={bi('Sport', 'الرياضة')} value={sportFilter} onChange={setSportFilter} options={[{ value: 'all', label: bi('All sports', 'كل الرياضات') }, ...sports.map(item => ({ value: item.id, label: item.name }))]} />} resultCount={bi(`${programs.length} programs`, `${programs.length} برامج`)} />
+    {loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading programs', 'جارٍ تحميل البرامج')} description={bi('Reading the Admin data gateway.', 'جارٍ قراءة بوابة بيانات الإدارة.')} /></div>}
+    {error && <div className="enterprise-panel"><UiPreviewState title={bi('Programs unavailable', 'تعذر عرض البرامج')} description={bi('The Admin data gateway returned an error.', 'أعادت بوابة بيانات الإدارة خطأً.')} /></div>}
+    {!loading && !error && <section className="enterprise-grid-3">{programs.map(program => {
+      const groups = groupsData.items.filter(group => group.programIds.includes(program.id));
+      const groupIds = new Set(groups.map(group => group.id));
+      const players = playersData.items.filter(player => player.programId === program.id || (player.groupId ? groupIds.has(player.groupId) : false));
+      const sport = sports.find(item => item.id === program.sportId);
+      return <article className="enterprise-panel organization-card" key={program.id}><div className="organization-card-head"><span className="portal-card-icon"><FolderCog size={18} /></span><EnterpriseStatus label={program.status === 'active' ? bi('Active', 'نشط') : bi('Inactive', 'غير نشط')} tone={program.status === 'active' ? 'active' : 'neutral'} /></div><h2><BilingualText value={program.name} /></h2><p><BilingualText value={program.description} /></p><div className="program-pill-list">{program.ageGroups.map((ageGroup, index) => <span key={`${ageGroup.en}-${index}`}><BilingualText value={ageGroup} /></span>)}</div><div className="organization-stat-grid"><span><Trophy size={13} /><BilingualText value={bi('Sport', 'الرياضة')} /><strong><BilingualText value={sport?.name ?? bi(program.sportId, program.sportId)} /></strong></span><span><UsersRound size={13} /><BilingualText value={bi('Groups', 'المجموعات')} /><strong>{groups.length}</strong></span><span><UsersRound size={13} /><BilingualText value={bi('Players', 'اللاعبون')} /><strong>{players.length}</strong></span><span><BarChart3 size={13} /><BilingualText value={bi('Level', 'المستوى')} /><strong><BilingualText value={program.level} /></strong></span></div><Link className="admin-link-button" to={`/admin/programs/${program.id}`}><BilingualText value={bi('Open program cockpit', 'فتح مركز البرنامج')} /><ArrowRight size={14} /></Link></article>;
+    })}</section>}
+    {!loading && !error && !programs.length && <EnterpriseEmpty title={bi('No programs match', 'لا تطابق أي برامج')} description={bi('Reset the sport filter or search term.', 'أعد ضبط فلتر الرياضة أو مصطلح البحث.')} />}
+    {showCreate && <ModalShell title={bi('Add Program', 'إضافة برنامج')} onClose={closeCreate}>
+      {formError && <p className="form-error" role="alert">{formError}</p>}
+      <div className="uos-form-grid">
+        <UosTextField
+          label={bi('Program name (English)', 'اسم البرنامج (إنجليزي)')}
+          value={draft.nameEn}
+          onChange={e => setField('nameEn', e.target.value)}
+          required
+          disabled={createLoading}
+          dir="ltr"
+          autoComplete="off"
+        />
+        <UosTextField
+          label={bi('Program name (Arabic)', 'اسم البرنامج (عربي)')}
+          value={draft.nameAr}
+          onChange={e => setField('nameAr', e.target.value)}
+          required
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+          autoComplete="off"
+        />
+        <UosSelectField
+          label={bi('Sport', 'الرياضة')}
+          value={draft.sportId}
+          onChange={e => setField('sportId', e.target.value)}
+          options={sports.map(sport => ({ value: sport.id, label: sport.name }))}
+          placeholder={bi('Select Sport', 'اختر الرياضة')}
+          required
+          disabled={createLoading}
+        />
+        <UosTextField
+          label={bi('Level (English)', 'المستوى (إنجليزي)')}
+          value={draft.levelEn}
+          onChange={e => setField('levelEn', e.target.value)}
+          placeholder="Foundation"
+          required
+          disabled={createLoading}
+          dir="ltr"
+        />
+        <UosTextField
+          label={bi('Level (Arabic)', 'المستوى (عربي)')}
+          value={draft.levelAr}
+          onChange={e => setField('levelAr', e.target.value)}
+          placeholder="أساسي"
+          required
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+        />
+        <UosTextField
+          label={bi('Age group (English)', 'الفئة العمرية (إنجليزي)')}
+          value={draft.ageGroupEn}
+          onChange={e => setField('ageGroupEn', e.target.value)}
+          placeholder="U12"
+          optional
+          disabled={createLoading}
+          dir="ltr"
+        />
+        <UosTextField
+          label={bi('Age group (Arabic)', 'الفئة العمرية (عربي)')}
+          value={draft.ageGroupAr}
+          onChange={e => setField('ageGroupAr', e.target.value)}
+          placeholder="تحت 12"
+          optional
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+        />
+        <UosTextAreaField
+          label={bi('Description (English)', 'الوصف (إنجليزي)')}
+          value={draft.descriptionEn}
+          onChange={value => setField('descriptionEn', value)}
+          rows={3}
+          optional
+          disabled={createLoading}
+          dir="ltr"
+        />
+        <UosTextAreaField
+          label={bi('Description (Arabic)', 'الوصف (عربي)')}
+          value={draft.descriptionAr}
+          onChange={value => setField('descriptionAr', value)}
+          rows={3}
+          optional
+          disabled={createLoading}
+          dir="rtl"
+          lang="ar"
+        />
+      </div>
+      <div className="dialog-actions">
+        <button className="admin-secondary-button" disabled={createLoading} onClick={closeCreate}><BilingualText value={bi('Cancel', 'إلغاء')} /></button>
+        <button className="admin-primary-button" disabled={createLoading} onClick={() => void submit()}><BilingualText value={bi(createLoading ? 'Saving…' : 'Save Program', createLoading ? 'جارٍ الحفظ…' : 'حفظ البرنامج')} /></button>
+      </div>
+    </ModalShell>}
+  </div>;
 }

@@ -1,0 +1,36 @@
+{
+  "documentId": "UOS-LIVE-DATABASE-PROOF",
+  "generated": "2026-09-10",
+  "product": "United Olympics Sports",
+  "productAr": "يونايتد أوليمبيكس سبورت",
+  "endpoint": "https://olmbezzzqavgjwydlfey.supabase.co",
+  "supabaseProjectId": "olmbezzzqavgjwydlfey",
+  "totalBaseTables": 33,
+  "totalColumnsVerified": 282,
+  "tablesSummary": {
+    "permissionDenied401": 25,
+    "rlsZeroRowsFiltered200": 8,
+    "notFound404": 0
+  },
+  "rlsClarification": "HTTP 200 with empty array [] occurs due to fail-closed RLS filtering zero rows when no permissive policy exists; it does not indicate public read access.",
+  "sensitiveTablesIsolated": [
+    "notifications",
+    "messages",
+    "orders",
+    "payment_intents",
+    "payment_webhooks"
+  ],
+  "verifiedColumns": {
+    "players_group_id": true,
+    "coach_groups_coach_id": true,
+    "coach_groups_group_id": true,
+    "coach_groups_active": true,
+    "app_user_profiles_user_id": true,
+    "app_user_profiles_email": true
+  },
+  "qualityGates": {
+    "freshBootstrapTest": "PASS",
+    "rlsSecurityContractTest": "PASS",
+    "serviceRoleLeakGate": "PASS"
+  }
+}

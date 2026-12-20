@@ -1,4 +1,4 @@
-import type { AdminDataMode } from './queryTypes';
+import type { AdminDataMode } from './queryTypes.js';
 import type {
   OrganizationViewModel,
   CountryViewModel,
@@ -26,13 +26,14 @@ import type {
   CreateResult,
   UpdateResult,
   DeleteResult,
-} from './viewModels';
+} from './viewModels.js';
 
 export interface AdminDataGateway {
   readonly mode: AdminDataMode;
 
   // Organization
   getOrganization(): Promise<OrganizationViewModel | null>;
+  bootstrapOrganization(data: { name: string; nameAr?: string }): Promise<CreateResult<OrganizationViewModel>>;
 
   // Countries
   listCountries(params?: ListQueryParams): Promise<ListResult<CountryViewModel>>;

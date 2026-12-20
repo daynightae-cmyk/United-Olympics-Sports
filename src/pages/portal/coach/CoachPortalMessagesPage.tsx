@@ -1,1 +1,1 @@
-export { CoachPortalMessagesPage } from './CoachPortalWorkspaces';
+export { CoachSessionMessagesPage as CoachPortalMessagesPage } from './CoachSessionMessagesPage';

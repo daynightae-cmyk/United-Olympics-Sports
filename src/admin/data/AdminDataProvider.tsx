@@ -1,26 +1,31 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { AdminDataGateway } from './AdminDataGateway';
 import { previewAdminGateway, resetPreviewData } from './previewAdminGateway';
+import { productionAdminGateway } from './productionAdminGateway';
+import { clientShowcaseMode, previewModeAllowed } from '../../lib/preview-guard';
 import type { AdminDataMode } from './queryTypes';
 
 interface AdminDataContextValue {
   gateway: AdminDataGateway;
   mode: AdminDataMode;
-  setMode: (mode: AdminDataMode) => void;
   resetPreview: () => void;
 }
 
 const AdminDataContext = createContext<AdminDataContextValue | null>(null);
 
-export function AdminDataProvider({ children, initialMode = 'preview' }: { children: ReactNode; initialMode?: AdminDataMode }) {
-  const [mode] = useState<AdminDataMode>(initialMode);
-  const [gateway] = useState<AdminDataGateway>(previewAdminGateway);
+function defaultAdminMode(): AdminDataMode {
+  const previewEnabled = clientShowcaseMode() || previewModeAllowed(import.meta.env.VITE_UOS_ADMIN_PREVIEW === 'true');
+  return previewEnabled ? 'preview' : 'live';
+}
+
+export function AdminDataProvider({ children, initialMode }: { children: ReactNode; initialMode?: AdminDataMode }) {
+  const [mode] = useState<AdminDataMode>(() => initialMode ?? defaultAdminMode());
+  const gateway = mode === 'preview' ? previewAdminGateway : productionAdminGateway;
 
   const value = useMemo(() => ({
     gateway,
     mode,
-    setMode: () => {},
-    resetPreview: resetPreviewData,
+    resetPreview: mode === 'preview' ? resetPreviewData : () => undefined,
   }), [gateway, mode]);
 
   return <AdminDataContext.Provider value={value}>{children}</AdminDataContext.Provider>;

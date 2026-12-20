@@ -1,6 +1,116 @@
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Radar } from 'lucide-react';
+import { Activity, BarChart3, Info, ShieldCheck } from 'lucide-react';
 import { BilingualText, bi } from '../../../components/bilingual/BilingualText';
-import { getLatestPlayerMetrics, getPlayerOverall } from '../../../data/demo/selectors';
 import { usePlayerSession } from '../../../portals/player/PlayerSessionContext';
-function PerformanceVisual({ metrics }: { metrics: ReturnType<typeof getLatestPlayerMetrics> }) { if (!metrics.length) return <div className="player-empty"><Radar/><h2><BilingualText value={bi('No performance records yet','لا توجد سجلات أداء حتى الآن')}/></h2></div>; if (metrics.length < 3) return <div className="metric-bars">{metrics.map(item => <div key={item.definition.id}><BilingualText value={item.definition.name}/><i><span style={{width:`${item.current?.value ?? 0}%`}}/></i><strong>{item.current?.value ?? '—'}</strong></div>)}</div>; const size=240, centre=120, max=88; const point=(value:number,index:number,total:number) => { const angle=Math.PI*2*index/total-Math.PI/2; return `${centre+Math.cos(angle)*max*value/100},${centre+Math.sin(angle)*max*value/100}`; }; const points=metrics.map((item,index)=>point(item.current?.value ?? 0,index,metrics.length)).join(' '); const axes=metrics.map((item,index)=>({item,outer:point(100,index,metrics.length),label:point(118,index,metrics.length)})); return <svg className="performance-radar" viewBox="0 0 240 240" role="img" aria-labelledby="radar-title radar-desc"><title id="radar-title">Performance profile | ملف الأداء</title><desc id="radar-desc">{metrics.map(item=>`${item.definition.name.en} ${item.current?.value ?? 0}; ${item.definition.name.ar} ${item.current?.value ?? 0}`).join('. ')}</desc><circle cx="120" cy="120" r="88"/><circle cx="120" cy="120" r="44"/>{axes.map(({item,outer})=><line key={item.definition.id} x1="120" y1="120" x2={outer.split(',')[0]} y2={outer.split(',')[1]}/>)}<polygon points={points}/>{axes.map(({item,label})=><text key={item.definition.id} x={label.split(',')[0]} y={label.split(',')[1]} textAnchor="middle"><tspan x={label.split(',')[0]}>{item.definition.name.en}</tspan><tspan x={label.split(',')[0]} dy="10">{item.definition.name.ar}</tspan></text>)}</svg>; }
-export function PlayerPortalPerformancePage() { const { player, sport, group } = usePlayerSession(); const metrics=getLatestPlayerMetrics(player.id); const overall=metrics.length?getPlayerOverall(player.id):null; return <div className={`player-page performance-page sport-${player.sportId}`}><header className="performance-hero"><div><span><BilingualText value={bi('Athlete analytics','تحليلات الرياضي')}/></span><h1><BilingualText value={bi('Performance','الأداء')}/></h1><p><BilingualText value={sport?.name ?? bi('Sport','الرياضة')}/> · <BilingualText value={group?.name ?? bi('Group','المجموعة')}/></p></div><div><strong>{overall ?? '—'}</strong><BilingualText value={bi('Current overall','المستوى الإجمالي الحالي')}/></div></header><section className="performance-grid"><article className="radar-panel"><header><h2><BilingualText value={bi('Skill profile','ملف المهارات')}/></h2><p><BilingualText value={bi('Latest recorded values by sport metric.','أحدث القيم المسجلة حسب مؤشر الرياضة.')}/></p></header><PerformanceVisual metrics={metrics}/></article><div className="metric-card-list">{metrics.map(metric=>{const current=metric.current?.value; const previous=metric.previous?.value; const change=current !== undefined && previous !== undefined ? current-previous : null; const Trend=change === null || change === 0 ? ArrowRight : change > 0 ? ArrowUpRight : ArrowDownRight; return <article key={metric.definition.id}><header><Activity/><div><h2><BilingualText value={metric.definition.name}/></h2>{metric.definition.description && <p><BilingualText value={metric.definition.description}/></p>}</div></header><div><strong>{current ?? '—'}</strong><span><Trend/>{change === null ? '—' : change > 0 ? `+${change}` : change}</span></div><footer><span><BilingualText value={bi('Previous','السابق')}/> {previous ?? '—'}</span><span><BilingualText value={bi('Recorded','مسجل')}/> {metric.current?.recordedAt ?? '—'}</span></footer></article>})}</div></section></div>; }
+
+export function PlayerPortalPerformancePage() {
+  const { player, sport, overallScore } = usePlayerSession();
+  if (!player) return null;
+
+  const hasAggregateScore = typeof overallScore === 'number' && Number.isFinite(overallScore);
+
+  return (
+    <div className="space-y-6" id="player-performance-page">
+      <section className="athlete-hero-card p-6 sm:p-7 border-amber-400/30">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="max-w-3xl">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
+              <Activity size={18} />
+              <BilingualText value={bi('Recorded Performance', 'الأداء المسجل')} />
+            </div>
+            <h1 className="mt-2 text-xl sm:text-2xl font-bold text-white">
+              <BilingualText value={bi('Athlete Performance', 'أداء اللاعب')} />
+            </h1>
+            <p className="mt-1 text-xs leading-6 text-slate-300">
+              <BilingualText value={bi(
+                `This page shows only performance information exposed by the shared athlete data provider for ${player.nameEn}. Detailed metric history is not reconstructed from legacy fixtures.`,
+                `تعرض هذه الصفحة فقط معلومات الأداء التي يتيحها مزود بيانات اللاعب المشترك للاعب ${player.nameAr}. ولا يتم إعادة بناء سجل المؤشرات التفصيلي من بيانات تجريبية قديمة.`,
+              )} />
+            </p>
+          </div>
+          <span className="athlete-data-scope">
+            <ShieldCheck size={13} />
+            <BilingualText value={bi('Provider-backed signal', 'مؤشر من مزود البيانات')} />
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/10">
+          <PerformanceStat
+            label={bi('Overall performance signal', 'مؤشر الأداء الإجمالي')}
+            value={hasAggregateScore ? `${Math.round(overallScore)}/100` : undefined}
+          />
+          <PerformanceStat
+            label={bi('Sport', 'الرياضة')}
+            value={sport ? `${sport.name.en} · ${sport.name.ar}` : undefined}
+          />
+          <PerformanceStat
+            label={bi('Detailed metric history', 'سجل المؤشرات التفصيلي')}
+            value={undefined}
+          />
+        </div>
+      </section>
+
+      {hasAggregateScore ? (
+        <section className="athlete-glass-card p-5 sm:p-6">
+          <header className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
+            <div>
+              <span className="text-[10px] uppercase tracking-[.16em] text-amber-400 font-black">
+                <BilingualText value={bi('Current provider signal', 'مؤشر المزود الحالي')} />
+              </span>
+              <h2 className="mt-1 text-base font-black text-white">
+                <BilingualText value={bi('Recorded Aggregate Score', 'الدرجة الإجمالية المسجلة')} />
+              </h2>
+            </div>
+            <BarChart3 size={20} className="text-amber-400" />
+          </header>
+
+          <div className="mt-6 grid place-items-center rounded-3xl border border-amber-400/20 bg-amber-400/[.06] px-5 py-10 text-center">
+            <span className="text-[10px] uppercase tracking-[.16em] text-slate-400 font-bold">
+              <BilingualText value={bi('Performance signal', 'مؤشر الأداء')} />
+            </span>
+            <strong className="mt-3 text-4xl sm:text-5xl font-black font-mono text-amber-300">{Math.round(overallScore)}/100</strong>
+            <p className="mt-4 max-w-2xl text-xs leading-6 text-slate-400">
+              <BilingualText value={bi(
+                'This number is the aggregate performance value currently exposed on the athlete record. No metric names, trends, previous values or radar axes are inferred without a detailed performance contract.',
+                'يمثل هذا الرقم قيمة الأداء الإجمالية المتاحة حاليًا في سجل اللاعب. ولا يتم استنتاج أسماء مؤشرات أو اتجاهات أو قيم سابقة أو محاور رادار دون عقد بيانات أداء تفصيلي.',
+              )} />
+            </p>
+          </div>
+
+          <div className="athlete-truth-note mt-5">
+            <Info size={14} className="text-amber-400 flex-shrink-0 mt-0.5" />
+            <BilingualText value={bi(
+              'Detailed performance history remains unavailable until the shared provider exposes metric definitions and timestamped records for this athlete.',
+              'يبقى سجل الأداء التفصيلي غير متاح حتى يوفّر مزود البيانات المشترك تعريفات المؤشرات والسجلات المؤرخة لهذا اللاعب.',
+            )} />
+          </div>
+        </section>
+      ) : (
+        <div className="athlete-empty-system">
+          <div>
+            <Activity size={34} className="mx-auto text-slate-500" />
+            <h2 className="mt-4 text-base font-bold text-white">
+              <BilingualText value={bi('No performance signal is recorded yet', 'لا يوجد مؤشر أداء مسجل حتى الآن')} />
+            </h2>
+            <p className="mt-2 text-xs leading-6 text-slate-400">
+              <BilingualText value={bi(
+                'The portal will not invent a score or rebuild metric history from preview fixtures when the provider has no performance value for this athlete.',
+                'لن تنشئ البوابة درجة مصطنعة أو تعيد بناء سجل المؤشرات من بيانات معاينة عندما لا يوفّر مزود البيانات قيمة أداء لهذا اللاعب.',
+              )} />
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PerformanceStat({ label, value }: { label: { en: string; ar: string }; value?: string }) {
+  return (
+    <div className="athlete-stat-pill">
+      <span><BilingualText value={label} /></span>
+      <strong className={value ? 'text-slate-100 text-sm font-bold' : 'text-slate-500 text-xs font-semibold'}>
+        {value ?? <BilingualText value={bi('Not available', 'غير متاح')} />}
+      </strong>
+    </div>
+  );
+}

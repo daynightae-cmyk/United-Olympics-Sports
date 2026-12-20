@@ -1,13 +1,14 @@
-import { ArrowRight, Filter, Plus, SlidersHorizontal, UserRound } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Filter, Plus, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { usePlayers } from '../../admin/data/adminHooks';
-import { PageHeader, PlayerAvatar } from '../../components/admin/AdminUI';
+import { useCreatePlayer, useGroups, usePlayers, usePrograms, useSports } from '../../admin/data/adminHooks';
+import type { PlayerViewModel } from '../../admin/data/viewModels';
 import { BilingualText, bi } from '../../components/bilingual/BilingualText';
-import { EnterpriseEmpty, EnterpriseSelect, EnterpriseStatus, EnterpriseTable, EnterpriseToolbar, ExportMenu, PreviewNotice, RowMenu } from '../../components/enterprise/EnterpriseUI';
-import { UiButton, UiDialog, UiPreviewState } from '../../components/ui/UiPrimitives';
-import { demoSports } from '../../data/demo/sports';
-import { getGroup, getSport } from '../../data/demo/selectors';
+import { BmBadge, BmButton, BmDataTable, BmDrawer, BmEmptyState, BmErrorState, BmFilterBar, BmFilterSelect, BmLoadingTable, BmPageHeader, type BmColumn } from '../../components/benchmark/BenchmarkComponents';
+import { UosFormSection, UosSelectField, UosSteps, UosTextField } from '../../components/fields/UosFields';
+import { UiDialog } from '../../components/ui/UiPrimitives';
+
+const PLAYER_WIZARD_STEPS = [bi('Identity', 'الهوية'), bi('Sport & Assignment', 'الرياضة والتكليف'), bi('Review', 'المراجعة')];
 
 export function AdminPlayersPage() {
   const [query, setQuery] = useState('');
@@ -16,27 +17,120 @@ export function AdminPlayersPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [notice, setNotice] = useState(false);
-  const { data, loading, error } = usePlayers({ page: 1, pageSize: 50 });
-  const players = useMemo(() => (data?.items ?? []).filter(player => {
-    const haystack = `${player.nameEn} ${player.nameAr} ${player.id}`.toLowerCase();
-    const active = typeof player.status === 'object' ? player.status.en.toLowerCase() : 'active';
-    return haystack.includes(query.toLowerCase()) && (sport === 'all' || player.sportId === sport) && (status === 'all' || active === status);
-  }), [data, query, sport, status]);
-  const allSelected = players.length > 0 && players.every(player => selected.includes(player.id));
-  const toggleAll = () => setSelected(allSelected ? [] : players.map(player => player.id));
-  const toggleSelected = (id: string) => setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  const [wizardStep, setWizardStep] = useState(0);
+  const [draftNameEn, setDraftNameEn] = useState('');
+  const [draftNameAr, setDraftNameAr] = useState('');
+  const [draftSport, setDraftSport] = useState('');
+  const [draftGroup, setDraftGroup] = useState('');
+  const [draftProgram, setDraftProgram] = useState('');
+  const [draftAge, setDraftAge] = useState('');
+  const [draftError, setDraftError] = useState<{ en: string; ar: string } | null>(null);
+  const [sortBy, setSortBy] = useState('nameEn');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const { data, loading, error } = usePlayers({ page: 1, pageSize: 200 });
+  const { data: sportResult } = useSports({ page: 1, pageSize: 100 });
+  const { data: groupResult } = useGroups({ page: 1, pageSize: 200 });
+  const { data: programResult } = usePrograms({ page: 1, pageSize: 200 });
+  const { create, loading: createLoading } = useCreatePlayer();
+  const sports = sportResult.items;
+  const groups = groupResult.items;
+  const programs = programResult.items;
+
+  const players = useMemo(() => {
+    const items = data.items.filter(player => {
+      const haystack = `${player.nameEn} ${player.nameAr} ${player.id}`.toLowerCase();
+      const active = player.status.en.toLowerCase();
+      return haystack.includes(query.toLowerCase()) && (sport === 'all' || player.sportId === sport) && (status === 'all' || active === status);
+    });
+    return [...items].sort((a, b) => {
+      const av = String(a[sortBy as keyof PlayerViewModel] ?? '');
+      const bv = String(b[sortBy as keyof PlayerViewModel] ?? '');
+      return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+    });
+  }, [data.items, query, sport, status, sortBy, sortDir]);
+
+  const allSelected = players.length > 0 && players.every(p => selected.includes(p.id));
+  const toggleAll = () => setSelected(allSelected ? [] : players.map(p => p.id));
+  const toggleRow = (id: string) => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
+  const onSort = (key: string) => { if (sortBy === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortBy(key); setSortDir('asc'); } };
   const reset = () => { setQuery(''); setSport('all'); setStatus('all'); setSelected([]); };
+  const resetDraft = () => { setDraftNameEn(''); setDraftNameAr(''); setDraftSport(''); setDraftGroup(''); setDraftProgram(''); setDraftAge(''); setDraftError(null); setWizardStep(0); };
+
+  const validateStep = () => {
+    if (wizardStep === 0 && (!draftNameEn.trim() || !draftNameAr.trim())) {
+      setDraftError(bi('English and Arabic names are required.', 'الاسم بالإنجليزية والعربية مطلوبان.'));
+      return false;
+    }
+    if (wizardStep === 1 && !draftSport) {
+      setDraftError(bi('Choose a sport before continuing.', 'اختر رياضة قبل المتابعة.'));
+      return false;
+    }
+    setDraftError(null);
+    return true;
+  };
+
+  const savePlayer = async () => {
+    if (!draftNameEn.trim() || !draftNameAr.trim() || !draftSport) {
+      setDraftError(bi('Complete the required identity and sport fields.', 'أكمل حقول الهوية والرياضة المطلوبة.'));
+      setWizardStep(!draftNameEn.trim() || !draftNameAr.trim() ? 0 : 1);
+      return;
+    }
+    await create({
+      nameEn: draftNameEn.trim(),
+      nameAr: draftNameAr.trim(),
+      sportId: draftSport,
+      groupId: draftGroup || undefined,
+      programId: draftProgram || undefined,
+      age: draftAge ? Number(draftAge) : undefined,
+      level: bi('Beginner', 'مبتدئ'),
+      status: bi('Active', 'نشط'),
+      attendanceRate: 0,
+      performanceScore: null,
+    });
+    setShowForm(false);
+    resetDraft();
+    setNotice(true);
+  };
+
+  const columns: BmColumn<PlayerViewModel>[] = [
+    { key: 'nameEn', label: bi('Player', 'اللاعب'), sortable: true, render: p => <div className="bm-cell-entity"><span className="bm-cell-avatar"><UserRound aria-hidden="true" /></span><span><strong>{p.nameEn}</strong><small>{p.nameAr} · {p.id}</small></span></div>, mobileRender: p => <div className="bm-mobile-card-head"><span className="bm-cell-avatar"><UserRound aria-hidden="true" /></span><div className="bm-mobile-card-title"><strong>{p.nameEn} | {p.nameAr}</strong><small>{p.id}</small></div></div> },
+    { key: 'sportId', label: bi('Sport', 'الرياضة'), sortable: true, render: p => <BilingualText value={sports.find(item => item.id === p.sportId)?.name ?? bi(p.sportId, p.sportId)} /> },
+    { key: 'groupId', label: bi('Group', 'المجموعة'), render: p => <BilingualText value={groups.find(item => item.id === p.groupId)?.name ?? bi('Not assigned', 'غير معين')} /> },
+    { key: 'age', label: bi('Age', 'العمر'), sortable: true, render: p => p.age ?? '—' },
+    { key: 'level', label: bi('Level', 'المستوى'), render: p => <BilingualText value={p.level} /> },
+    { key: 'attendanceRate', label: bi('Attendance', 'الحضور'), sortable: true, render: p => <span className="bm-cell-strong">{p.attendanceRate}%</span> },
+    { key: 'performanceScore', label: bi('Performance', 'الأداء'), sortable: true, render: p => <span className="bm-cell-strong">{p.performanceScore === null ? '—' : `${p.performanceScore}/100`}</span> },
+    { key: 'status', label: bi('Status', 'الحالة'), sortable: true, render: p => { const active = p.status.en.toLowerCase() === 'active'; return <BmBadge tone={active ? 'success' : 'neutral'} label={active ? bi('Active', 'نشط') : p.status} icon={active ? <CheckCircle2 aria-hidden="true" /> : undefined} />; } },
+    { key: 'actions', label: bi('Actions', 'الإجراءات'), render: p => <Link to={`/admin/players/${p.id}`} className="bm-btn bm-btn-icon" aria-label={`View ${p.nameEn}`}><ArrowRight aria-hidden="true" /></Link> },
+  ];
+
   return <div className="admin-page">
-    <PageHeader icon={UserRound} eyebrow={bi('Player Management', 'إدارة اللاعبين')} title={bi('Player Directory', 'دليل اللاعبين')} description={bi('A high-density roster view linked to sports, groups, attendance and performance preview data.', 'عرض قائمة عالي الكثافة مرتبط بالرياضات والمجموعات والحضور وبيانات الأداء التجريبية.')} actions={<div className="page-action-stack"><UiButton variant="primary" type="button" onClick={() => setShowForm(true)}><Plus size={15} /><BilingualText value={bi('Add player', 'إضافة لاعب')} /></UiButton><PreviewNotice /></div>} />
-    {notice && <div className="preview-notice" role="status"><BilingualText value={bi('Preview record prepared locally', 'تم تجهيز السجل التجريبي محليًا')} /></div>}
-    <EnterpriseToolbar query={query} onQueryChange={setQuery} queryLabel={bi('Search players or IDs', 'البحث عن اللاعبين أو المعرفات')} filters={<><EnterpriseSelect label={bi('Sport', 'الرياضة')} value={sport} onChange={setSport} options={[{ value: 'all', label: bi('All sports', 'كل الرياضات') }, ...demoSports.map(item => ({ value: item.id, label: item.name }))]} /><EnterpriseSelect label={bi('Status', 'الحالة')} value={status} onChange={setStatus} options={[{ value: 'all', label: bi('All statuses', 'كل الحالات') }, { value: 'active', label: bi('Active', 'نشط') }, { value: 'inactive', label: bi('Inactive', 'غير نشط') }]} /></>} resultCount={bi(`${players.length} visible · ${selected.length} selected`, `${players.length} ظاهر · ${selected.length} محدد`)} actions={<><ExportMenu filename="players-preview.csv" headers={['Player', 'Sport', 'Group', 'Age', 'Attendance', 'Performance']} rows={players.map(player => [player.nameEn, getSport(player.sportId)?.name.en ?? player.sportId, getGroup(player.groupId)?.name.en ?? '-', player.age ?? '-', `${player.attendanceRate}%`, player.performanceScore])} /><UiButton variant="outline" type="button" onClick={reset}><SlidersHorizontal size={14} /><BilingualText value={bi('Reset', 'إعادة ضبط')} /></UiButton></>} />
-    {loading && <div className="enterprise-panel"><UiPreviewState title={bi('Loading roster preview', 'جارٍ تحميل معاينة القائمة')} description={bi('Preparing the isolated player records.', 'جارٍ تجهيز سجلات اللاعبين المعزولة.')} /></div>}
-    {error && <div className="enterprise-panel"><UiPreviewState title={bi('Roster preview unavailable', 'تعذر عرض معاينة القائمة')} description={bi('The preview gateway returned an error.', 'أعاد مصدر المعاينة خطأً.')} /></div>}
-    {!loading && !error && <>
-      {selected.length > 0 && <div className="bulk-preview-bar"><span><BilingualText value={bi(`${selected.length} players selected`, `تم تحديد ${selected.length} لاعبين`)} /></span><UiButton type="button" variant="outline" onClick={() => { setNotice(true); setSelected([]); }}><BilingualText value={bi('Mark reviewed locally', 'تحديد كمراجع محليًا')} /></UiButton><UiButton type="button" variant="ghost" onClick={() => setSelected([])}><BilingualText value={bi('Clear selection', 'مسح التحديد')} /></UiButton></div>}
-      {players.length ? <EnterpriseTable caption={bi('Player enterprise roster', 'قائمة اللاعبين المؤسسية')}><thead><tr><th><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all players | تحديد كل اللاعبين" /></th>{[bi('Player', 'اللاعب'), bi('Sport', 'الرياضة'), bi('Group', 'المجموعة'), bi('Age', 'العمر'), bi('Level', 'المستوى'), bi('Attendance', 'الحضور'), bi('Performance', 'الأداء'), bi('Status', 'الحالة'), bi('Actions', 'الإجراءات')].map(label => <th key={label.en}><BilingualText value={label} /></th>)}</tr></thead><tbody>{players.map(player => { const active = typeof player.status === 'object' ? player.status.en.toLowerCase() === 'active' : true; return <tr key={player.id}><td><input type="checkbox" checked={selected.includes(player.id)} onChange={() => toggleSelected(player.id)} aria-label={`Select ${player.nameEn} | تحديد ${player.nameAr}`} /></td><td><div className="table-entity"><PlayerAvatar id={player.id} /><span><strong><BilingualText value={{ en: player.nameEn, ar: player.nameAr }} /></strong><small>{player.id}</small></span></div></td><td><BilingualText value={getSport(player.sportId)?.name ?? bi(player.sportId, player.sportId)} /></td><td><BilingualText value={getGroup(player.groupId)?.name ?? bi('Not assigned', 'غير معين')} /></td><td>{player.age ?? '—'}</td><td><BilingualText value={player.level} /></td><td><strong>{player.attendanceRate}%</strong><small><BilingualText value={bi('derived', 'مشتق')} /></small></td><td><strong>{player.performanceScore}/100</strong></td><td><EnterpriseStatus label={active ? bi('Active', 'نشط') : bi('Inactive', 'غير نشط')} tone={active ? 'active' : 'neutral'} /></td><td><RowMenu actions={[{ label: bi('Open player record', 'فتح سجل اللاعب'), onClick: () => { window.location.href = `/admin/players/${player.id}`; } }, { label: bi('Mark reviewed locally', 'تحديد كمراجع محليًا'), onClick: () => setNotice(true) }]} /></td></tr>; })}</tbody></EnterpriseTable> : <EnterpriseEmpty title={bi('No players match these filters', 'لا يوجد لاعبون يطابقون هذه الفلاتر')} description={bi('Reset the filters to return to the preview roster.', 'أعد ضبط الفلاتر للعودة إلى قائمة المعاينة.')} action={<UiButton type="button" variant="outline" onClick={reset}><Filter size={14} /><BilingualText value={bi('Reset filters', 'إعادة ضبط الفلاتر')} /></UiButton>} />}
-      <section className="player-mobile-list">{players.map(player => <article className="player-mobile-card" key={player.id}><div className="mobile-player-head"><PlayerAvatar id={player.id} /><div><strong><BilingualText value={{ en: player.nameEn, ar: player.nameAr }} /></strong><small>{player.id}</small></div><EnterpriseStatus label={bi('Active', 'نشط')} tone="active" /></div><div className="mobile-player-meta"><span><BilingualText value={bi('Sport', 'الرياضة')} /><BilingualText value={getSport(player.sportId)?.name ?? bi(player.sportId, player.sportId)} /></span><span><BilingualText value={bi('Attendance', 'الحضور')} /><strong>{player.attendanceRate}%</strong></span><span><BilingualText value={bi('Performance', 'الأداء')} /><strong>{player.performanceScore}/100</strong></span></div><Link className="admin-link-button" to={`/admin/players/${player.id}`}><BilingualText value={bi('Open player record', 'فتح سجل اللاعب')} /><ArrowRight /></Link></article>)}</section>
-    </>}
-    <UiDialog open={showForm} onClose={() => setShowForm(false)} title={bi('Add player preview', 'معاينة إضافة لاعب')} description={bi('This local form demonstrates the future intake flow without claiming persistence.', 'يوضح هذا النموذج المحلي مسار الإدخال المستقبلي دون ادعاء الحفظ الدائم.')}><div className="preview-form-grid"><label><BilingualText value={bi('Player name', 'اسم اللاعب')} /><input placeholder="Preview name | اسم تجريبي" /></label><label><BilingualText value={bi('Sport', 'الرياضة')} /><select><option>Football | كرة القدم</option>{demoSports.slice(1).map(item => <option key={item.id}>{item.name.en} | {item.name.ar}</option>)}</select></label><div className="dialog-actions"><UiButton type="button" variant="primary" onClick={() => { setShowForm(false); setNotice(true); }}><BilingualText value={bi('Prepare local preview', 'تجهيز المعاينة المحلية')} /></UiButton><UiButton type="button" variant="ghost" onClick={() => setShowForm(false)}><BilingualText value={bi('Cancel', 'إلغاء')} /></UiButton></div></div></UiDialog>
+    <BmPageHeader eyebrow={bi('Player Management', 'إدارة اللاعبين')} title={bi('Player Directory', 'دليل اللاعبين')} description={bi('Gateway-backed roster linked to sports, groups, attendance and performance records.', 'قائمة مدفوعة ببوابة البيانات مرتبطة بالرياضات والمجموعات والحضور وسجلات الأداء.')} icon={<UserRound aria-hidden="true" />} actions={<BmButton variant="primary" onClick={() => { resetDraft(); setShowForm(true); }}><Plus aria-hidden="true" /><BilingualText value={bi('Add Player', 'إضافة لاعب')} /></BmButton>} />
+
+    {notice && <div className="bm-badge bm-badge-info" style={{ marginBottom: '16px' }} role="status"><BilingualText value={bi('Player saved to the browser preview store.', 'تم حفظ اللاعب في مخزن المعاينة بالمتصفح.')} /></div>}
+
+    <BmFilterBar searchValue={query} onSearchChange={setQuery} searchPlaceholder={bi('Search players or IDs', 'البحث عن اللاعبين أو المعرفات')} filters={<><BmFilterSelect label={bi('Sport', 'الرياضة')} value={sport} onChange={setSport} options={[{ value: 'all', label: bi('All sports', 'كل الرياضات') }, ...sports.map(item => ({ value: item.id, label: item.name }))]} /><BmFilterSelect label={bi('Status', 'الحالة')} value={status} onChange={setStatus} options={[{ value: 'all', label: bi('All statuses', 'كل الحالات') }, { value: 'active', label: bi('Active', 'نشط') }, { value: 'inactive', label: bi('Inactive', 'غير نشط') }]} /></>} onMobileOpen={() => setDrawerOpen(true)} />
+
+    <div style={{ marginTop: '16px' }}>
+      {loading && <BmLoadingTable rows={5} />}
+      {error && <BmErrorState onRetry={() => globalThis.location.reload()} />}
+      {!loading && !error && <BmDataTable<PlayerViewModel> columns={columns} rows={players} selectable selectedIds={selected} onToggleRow={toggleRow} onToggleAll={toggleAll} sortBy={sortBy} sortDir={sortDir} onSort={onSort} bulkActions={<><BmButton variant="ghost" onClick={() => setSelected([])}><BilingualText value={bi('Clear selection', 'مسح التحديد')} /></BmButton></>} emptyState={<BmEmptyState icon={<UserRound aria-hidden="true" />} title={bi('No players match these filters', 'لا يوجد لاعبون يطابقون هذه الفلاتر')} description={bi('Reset the filters to return to the roster.', 'أعد ضبط الفلاتر للعودة إلى القائمة.')} action={<BmButton variant="tertiary" onClick={reset}><Filter aria-hidden="true" /><BilingualText value={bi('Reset filters', 'إعادة ضبط الفلاتر')} /></BmButton>} />} />}
+    </div>
+
+    <BmDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={bi('Player Filters', 'فلاتر اللاعبين')} description={bi('Search, sport and status scope for the player directory.', 'البحث ونطاق الرياضة والحالة لدليل اللاعبين.')} footer={<BmButton variant="primary" onClick={() => setDrawerOpen(false)}><BilingualText value={bi('Show results', 'عرض النتائج')} /></BmButton>}>
+      <div className="bm-field"><label className="bm-field-label" htmlFor="player-drawer-search"><BilingualText value={bi('Search', 'البحث')} /></label><input id="player-drawer-search" className="bm-field-input" value={query} onChange={e => setQuery(e.target.value)} /></div>
+      <BmFilterSelect label={bi('Sport', 'الرياضة')} value={sport} onChange={setSport} options={[{ value: 'all', label: bi('All sports', 'كل الرياضات') }, ...sports.map(item => ({ value: item.id, label: item.name }))]} />
+      <BmFilterSelect label={bi('Status', 'الحالة')} value={status} onChange={setStatus} options={[{ value: 'all', label: bi('All statuses', 'كل الحالات') }, { value: 'active', label: bi('Active', 'نشط') }, { value: 'inactive', label: bi('Inactive', 'غير نشط') }]} />
+    </BmDrawer>
+
+    <UiDialog open={showForm} onClose={() => !createLoading && setShowForm(false)} title={bi('Add Player', 'إضافة لاعب')} description={bi('Creates a persistent record in the browser preview data provider.', 'ينشئ سجلًا مستمرًا في موفر بيانات المعاينة بالمتصفح.')}>
+      <UosSteps steps={PLAYER_WIZARD_STEPS} current={wizardStep} />
+      {wizardStep === 0 && <UosFormSection title={bi('Identity', 'الهوية')} icon={<UserRound size={17} />} description={bi('Player name in both languages and optional age.', 'اسم اللاعب باللغتين والعمر الاختياري.')}><UosTextField label={bi('Player name (English)', 'اسم اللاعب (إنجليزي)')} value={draftNameEn} onChange={e => setDraftNameEn(e.target.value)} required autoComplete="off" error={draftError} /><UosTextField label={bi('Player name (Arabic)', 'اسم اللاعب (عربي)')} value={draftNameAr} onChange={e => setDraftNameAr(e.target.value)} required autoComplete="off" /><UosTextField label={bi('Age', 'العمر')} value={draftAge} onChange={e => setDraftAge(e.target.value.replace(/\D/g, '').slice(0, 2))} inputMode="numeric" autoComplete="off" /></UosFormSection>}
+      {wizardStep === 1 && <UosFormSection title={bi('Sport & Assignment', 'الرياضة والتكليف')} icon={<UserRound size={17} />} description={bi('Choose a sport, then optional group and program relationships.', 'اختر الرياضة ثم المجموعة والبرنامج اختياريًا.')}><UosSelectField label={bi('Sport', 'الرياضة')} value={draftSport} onChange={e => { setDraftSport(e.target.value); setDraftGroup(''); setDraftProgram(''); }} required placeholder={bi('Choose sport', 'اختر الرياضة')} options={sports.map(item => ({ value: item.id, label: item.name }))} error={draftError} /><UosSelectField label={bi('Training group', 'المجموعة التدريبية')} value={draftGroup} onChange={e => setDraftGroup(e.target.value)} placeholder={bi('No group', 'بدون مجموعة')} options={groups.filter(group => !draftSport || group.sportId === draftSport).map(group => ({ value: group.id, label: group.name }))} /><UosSelectField label={bi('Program', 'البرنامج')} value={draftProgram} onChange={e => setDraftProgram(e.target.value)} placeholder={bi('No program', 'بدون برنامج')} options={programs.filter(program => !draftSport || program.sportId === draftSport).map(program => ({ value: program.id, label: program.name }))} /></UosFormSection>}
+      {wizardStep === 2 && <UosFormSection title={bi('Review', 'المراجعة')} icon={<CheckCircle2 size={17} />} description={bi('Confirm the gateway record before saving.', 'أكد سجل بوابة البيانات قبل الحفظ.')}><dl className="detail-list"><div><dt><BilingualText value={bi('Player', 'اللاعب')} /></dt><dd>{draftNameEn} | {draftNameAr}</dd></div><div><dt><BilingualText value={bi('Sport', 'الرياضة')} /></dt><dd><BilingualText value={sports.find(item => item.id === draftSport)?.name ?? bi('Not selected', 'غير محدد')} /></dd></div><div><dt><BilingualText value={bi('Group', 'المجموعة')} /></dt><dd><BilingualText value={groups.find(item => item.id === draftGroup)?.name ?? bi('Not assigned', 'غير معين')} /></dd></div></dl></UosFormSection>}
+      <div className="admin-form-actions"><BmButton variant="ghost" disabled={createLoading || wizardStep === 0} onClick={() => setWizardStep(step => Math.max(0, step - 1))}><BilingualText value={bi('Back', 'رجوع')} /></BmButton>{wizardStep < 2 ? <BmButton variant="primary" disabled={createLoading} onClick={() => validateStep() && setWizardStep(step => step + 1)}><BilingualText value={bi('Continue', 'متابعة')} /></BmButton> : <BmButton variant="primary" disabled={createLoading} onClick={() => void savePlayer()}><BilingualText value={createLoading ? bi('Saving…', 'جارٍ الحفظ…') : bi('Save Player', 'حفظ اللاعب')} /></BmButton>}</div>
+    </UiDialog>
   </div>;
 }

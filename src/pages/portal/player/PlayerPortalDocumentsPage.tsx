@@ -1,6 +1,47 @@
-import { FileCheck2, FileText, FolderOpen, Search } from 'lucide-react';
-import { useState } from 'react';
+import { FileText, FolderOpen, ShieldCheck } from 'lucide-react';
+import { PageHeader } from '../../../components/admin/AdminUI';
 import { BilingualText, bi } from '../../../components/bilingual/BilingualText';
-type PlayerDocument = { id:string; title:ReturnType<typeof bi>; category:ReturnType<typeof bi>; status:ReturnType<typeof bi>; date:string; fileType:string; url?:string };
-const playerDocuments: PlayerDocument[] = [];
-export function PlayerPortalDocumentsPage() { const [filter,setFilter] = useState('all'); const categories = [{id:'all',label:bi('All','الكل')},{id:'membership',label:bi('Membership','العضوية')},{id:'certificate',label:bi('Certificates','الشهادات')},{id:'medical',label:bi('Eligibility','الأهلية')}]; const visible = playerDocuments.filter(item => filter === 'all' || item.category.en.toLowerCase() === filter); return <div className="player-page"><header className="player-page-heading"><span><BilingualText value={bi('Private document vault','خزنة المستندات الخاصة')}/></span><h1><BilingualText value={bi('Documents','المستندات')}/></h1><p><BilingualText value={bi('Membership, certificate, and eligibility files in one secure library.','ملفات العضوية والشهادات والأهلية في مكتبة آمنة واحدة.')}/></p></header><div className="document-toolbar"><div role="tablist">{categories.map(item => <button key={item.id} aria-selected={filter === item.id} onClick={() => setFilter(item.id)}><BilingualText value={item.label}/></button>)}</div><label><Search/><span className="sr-only">Search documents | بحث المستندات</span><input type="search" placeholder="Search | بحث" disabled={!playerDocuments.length}/></label></div>{visible.length ? <div className="document-grid">{visible.map(item => <article key={item.id}><FileCheck2/><h2><BilingualText value={item.title}/></h2><p><BilingualText value={item.category}/> · {item.fileType}</p>{item.url && <a href={item.url} download><BilingualText value={bi('Download','تنزيل')}/></a>}</article>)}</div> : <section className="record-panel"><div className="player-empty"><span><FolderOpen/></span><h2><BilingualText value={bi('No documents in this category','لا توجد مستندات في هذه الفئة')}/></h2><p><BilingualText value={bi('Verified files will appear here with preview or download actions only when a real file exists.','ستظهر الملفات الموثقة هنا مع إجراءات المعاينة أو التنزيل فقط عند وجود ملف فعلي.')}/></p></div></section>}</div>; }
+import { usePlayerSession } from '../../../portals/player/PlayerSessionContext';
+
+export function PlayerPortalDocumentsPage() {
+  const { player, documents } = usePlayerSession();
+  if (!player) return null;
+
+  return (
+    <div className="admin-page" id="player-documents-page">
+      <PageHeader
+        eyebrow={bi('Player Portal | Documents', 'بوابة اللاعب | الوثائق')}
+        title={bi('Documents', 'الوثائق')}
+        description={bi('Only document records backed by a connected document/storage contract may appear here.', 'لا تظهر هنا إلا سجلات الوثائق المدعومة بعقد وثائق/تخزين متصل.')}
+        actions={<span className="athlete-data-scope"><ShieldCheck size={13} /><BilingualText value={bi('No synthetic files', 'لا ملفات اصطناعية')} /></span>}
+      />
+
+      {documents.length ? (
+        <section className="documents-grid" aria-label="Documents list">
+          {documents.map((document) => (
+            <article key={document.id} className="document-card">
+              <div className="document-icon"><FileText size={24} /></div>
+              <div className="document-info">
+                <h4><BilingualText value={document.title} /></h4>
+                <div className="document-meta"><span className="doc-category">{document.category}</span><span className="doc-date">{document.issueDate}</span></div>
+                <div className="document-status"><span className="status-badge status-pending">{document.status}</span></div>
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <section className="athlete-empty-system">
+          <div>
+            <FolderOpen size={42} className="mx-auto text-slate-500" />
+            <h2 className="mt-4 text-base font-bold text-white"><BilingualText value={bi('No document contract is connected', 'لا يوجد عقد وثائق متصل')} /></h2>
+            <p className="mt-2 text-xs leading-6 text-slate-400"><BilingualText value={bi('Medical certificates, consent forms, registrations, schedules, file sizes and achievement certificates are not generated as preview content. View and download actions remain unavailable until real storage-backed records exist for this athlete.', 'لا يتم إنشاء الشهادات الطبية أو نماذج الموافقة أو التسجيلات أو الجداول أو أحجام الملفات أو شهادات الإنجاز كمحتوى معاينة. وتظل إجراءات العرض والتنزيل غير متاحة حتى توجد سجلات حقيقية مرتبطة بالتخزين لهذا اللاعب.')} /></p>
+          </div>
+        </section>
+      )}
+
+      <section className="documents-empty-note" aria-label="Documents data boundary">
+        <div className="admin-preview-card" style={{ padding: 18 }}><p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.6 }}><BilingualText value={bi(`Athlete scope: ${player.id}. A future document provider must enforce this scope before file metadata or download URLs are exposed.`, `نطاق اللاعب: ${player.id}. يجب على مزود الوثائق المستقبلي فرض هذا النطاق قبل إظهار بيانات الملفات أو روابط التنزيل.`)} /></p></div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,37 @@
+{
+  "documentId": "UOS-PRODUCTION-ENDPOINT-MATRIX",
+  "generatedAt": "2026-09-10T00:14:00Z",
+  "product": "United Olympics Sports",
+  "canonicalRepo": "https://github.com/daynightae-cmyk/United-Olympics-Sports.git",
+  "branch": "main",
+  "totalAdminCapabilities": 22,
+  "totalOperationalEndpoints": 17,
+  "adminCapabilities": {
+    "organization": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/organization" },
+    "countries": { "read": "LIVE_READ_WRITE", "write": "LIVE_READ_WRITE", "delete": "DISABLED", "route": "/api/v1/admin/countries" },
+    "branches": { "read": "LIVE_READ_WRITE", "write": "LIVE_READ_WRITE", "delete": "DISABLED", "route": "/api/v1/admin/branches" },
+    "sports": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/sports" },
+    "programs": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/programs" },
+    "groups": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/groups" },
+    "players": { "read": "LIVE_READ_WRITE", "write": "LIVE_READ_WRITE", "delete": "DISABLED", "route": "/api/v1/admin/players" },
+    "coaches": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/coaches" },
+    "parents": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/parents" },
+    "sessions": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/sessions" },
+    "performance": { "read": "LIVE_READ_WRITE", "write": "LIVE_READ_WRITE", "delete": "DISABLED", "route": "/api/v1/admin/performance" },
+    "registrations": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/registrations" },
+    "subscriptions": { "read": "EXTERNAL_PROVIDER_REQUIRED", "write": "EXTERNAL_PROVIDER_REQUIRED", "delete": "DISABLED" },
+    "payments": { "read": "EXTERNAL_PROVIDER_REQUIRED", "write": "EXTERNAL_PROVIDER_REQUIRED", "delete": "DISABLED", "route": "/api/v1/payments/intent" },
+    "reports": { "read": "DISABLED", "write": "DISABLED", "delete": "DISABLED" },
+    "content": { "read": "DISABLED", "write": "DISABLED", "delete": "DISABLED" },
+    "users": { "read": "EXTERNAL_PROVIDER_REQUIRED", "write": "EXTERNAL_PROVIDER_REQUIRED", "delete": "DISABLED" },
+    "achievements": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/achievements" },
+    "events": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/events" },
+    "announcements": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/announcements" },
+    "messages": { "read": "EXTERNAL_PROVIDER_REQUIRED", "write": "EXTERNAL_PROVIDER_REQUIRED", "delete": "DISABLED" },
+    "auditActivity": { "read": "LIVE_READ_ONLY", "write": "DISABLED", "delete": "DISABLED", "route": "/api/v1/admin/audit" }
+  },
+  "mockValuesEliminated": [
+    { "field": "attendanceRate", "previous": 92, "current": "coalesce(round((count(distinct case when a.status in ('present', 'late') then a.id end)::numeric / nullif(count(distinct a.id), 0)) * 100), 0)::int" },
+    { "field": "performanceScore", "previous": 88, "current": "round(avg(pe.score))::int" }
+  ]
+}
