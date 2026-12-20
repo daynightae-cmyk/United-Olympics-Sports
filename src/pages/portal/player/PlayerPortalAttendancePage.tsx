@@ -13,6 +13,7 @@ const filters: Array<{ id: AttendanceFilter; label: { en: string; ar: string } }
   { id: 'absent', label: bi('Absent', 'غائب') },
 ];
 
+/** Shows the provider’s attendance rate separately from filterable event records and status counts. */
 export function PlayerPortalAttendancePage() {
   const { player, attendanceRecords, attendanceStats } = usePlayerSession();
   const [filter, setFilter] = useState<AttendanceFilter>('all');

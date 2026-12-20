@@ -4,6 +4,7 @@ import { usePlayerSession } from '../../../portals/player/PlayerSessionContext';
 import { BilingualText, bi } from '../../../components/bilingual/BilingualText';
 import { PlayerPortrait } from '../../../portals/player/components/PlayerPortrait';
 
+/** Shows the active player’s identity and linked programme details, including branch and age when available. */
 export function PlayerPortalProfilePage() {
   const { player, sport, group, coach, parent, branch, overallScore, attendanceStats } = usePlayerSession();
   if (!player) return null;

@@ -28,6 +28,7 @@ import type { Session } from '../../../domain/contracts';
 const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dayLabelsAr = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+/** Shows the player’s linked training sessions in a weekly calendar or a list filtered by timing. */
 export function PlayerPortalSchedulePage() {
   const {
     player,
@@ -75,6 +76,7 @@ export function PlayerPortalSchedulePage() {
 
   const nextUpcomingSession = selectUpcomingSession(sessions, today);
 
+  /** Returns sessions starting on the given local calendar date, in start time order. */
   const sessionsForDay = (date: Date) => {
     const target = localDateKey(date);
     return orderedSessions.filter((session) => localDateKey(new Date(session.startsAt)) === target);
