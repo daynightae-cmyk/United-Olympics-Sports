@@ -28,6 +28,7 @@ import type { Session } from '../../../domain/contracts';
 const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dayLabelsAr = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+/** Shows the player’s linked training sessions in a weekly calendar or a list filtered by timing. */
 export function PlayerPortalSchedulePage() {
   const {
     player,
@@ -44,7 +45,7 @@ export function PlayerPortalSchedulePage() {
 
   const [currentWeek, setCurrentWeek] = useState(0);
   const [viewMode, setViewMode] = useState<'week' | 'list'>('week');
-  const [timingFilter, setTimingFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
+  const [timingFilter, setTimingFilter] = useState<'today' | 'upcoming' | 'past' | 'all'>('upcoming');
 
   if (!player) return null;
 
@@ -75,16 +76,17 @@ export function PlayerPortalSchedulePage() {
 
   const nextUpcomingSession = selectUpcomingSession(sessions, today);
 
-  const filteredListSessions = useMemo(() => {
-    if (timingFilter === 'upcoming') return upcomingSessions;
-    if (timingFilter === 'past') return [...pastSessions].reverse();
-    return orderedSessions;
-  }, [timingFilter, upcomingSessions, pastSessions, orderedSessions]);
-
+  /** Returns sessions starting on the given local calendar date, in start time order. */
   const sessionsForDay = (date: Date) => {
     const target = localDateKey(date);
     return orderedSessions.filter((session) => localDateKey(new Date(session.startsAt)) === target);
   };
+
+  const todaySessions = sessionsForDay(today);
+  const filteredListSessions = timingFilter === 'today' ? todaySessions
+    : timingFilter === 'upcoming' ? upcomingSessions
+    : timingFilter === 'past' ? [...pastSessions].reverse()
+    : orderedSessions;
 
   const getAttendanceStatusForSession = (session: Session) => {
     const dateIso = session.startsAt.split('T')[0];
@@ -103,6 +105,17 @@ export function PlayerPortalSchedulePage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-white/10 bg-white/[.03] p-0.5" role="tablist" aria-label="Timing filter | تصنيف المواعيد">
+              {viewMode === 'list' && (
+                <button
+                  type="button"
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${timingFilter === 'today' ? 'bg-amber-400 text-black shadow' : 'text-slate-300 hover:text-white'}`}
+                  onClick={() => setTimingFilter('today')}
+                  aria-selected={timingFilter === 'today'}
+                >
+                  <BilingualText value={bi('Today', 'اليوم')} />
+                  <span className="ml-1.5 opacity-75 font-mono">({todaySessions.length})</span>
+                </button>
+              )}
               <button
                 type="button"
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${timingFilter === 'upcoming' ? 'bg-amber-400 text-black shadow' : 'text-slate-300 hover:text-white'}`}
@@ -372,7 +385,9 @@ export function PlayerPortalSchedulePage() {
                   <div>
                     <CalendarClock size={42} className="mx-auto text-slate-500" />
                     <h3 className="mt-4 text-base font-bold text-white">
-                      {timingFilter === 'upcoming' ? (
+                      {timingFilter === 'today' ? (
+                        <BilingualText value={bi('No training today', 'لا يوجد تدريب اليوم')} />
+                      ) : timingFilter === 'upcoming' ? (
                         <BilingualText value={bi('No upcoming training sessions', 'لا توجد حصص تدريبية قادمة')} />
                       ) : timingFilter === 'past' ? (
                         <BilingualText value={bi('No past sessions on record', 'لا توجد حصص سابقة مسجلة')} />

@@ -13,6 +13,7 @@ const filters: Array<{ id: AttendanceFilter; label: { en: string; ar: string } }
   { id: 'absent', label: bi('Absent', 'غائب') },
 ];
 
+/** Shows the provider’s attendance rate separately from filterable event records and status counts. */
 export function PlayerPortalAttendancePage() {
   const { player, attendanceRecords, attendanceStats } = usePlayerSession();
   const [filter, setFilter] = useState<AttendanceFilter>('all');
@@ -32,11 +33,13 @@ export function PlayerPortalAttendancePage() {
           <span className="athlete-data-scope"><ShieldCheck size={13} /><BilingualText value={hasDetailedEvents ? bi('Aggregate + event records', 'ملخص + سجلات أحداث') : bi('Aggregate signal only', 'مؤشر إجمالي فقط')} /></span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/10">
           <Stat label={bi('Provider attendance rate', 'نسبة الحضور من المزود')} value={aggregateRate === null ? undefined : `${aggregateRate}%`} />
           <Stat label={bi('Detailed events', 'الأحداث التفصيلية')} value={hasDetailedEvents ? String(attendanceRecords.length) : undefined} />
           <Stat label={bi('Present events', 'أحداث الحضور')} value={hasDetailedEvents ? String(attendanceStats.present) : undefined} />
           <Stat label={bi('Late events', 'أحداث التأخير')} value={hasDetailedEvents ? String(attendanceStats.late) : undefined} />
+          <Stat label={bi('Absent events', 'أحداث الغياب')} value={hasDetailedEvents ? String(attendanceStats.absent) : undefined} />
+          <Stat label={bi('Excused events', 'أحداث العذر')} value={hasDetailedEvents ? String(attendanceStats.excused) : undefined} />
         </div>
       </section>
 

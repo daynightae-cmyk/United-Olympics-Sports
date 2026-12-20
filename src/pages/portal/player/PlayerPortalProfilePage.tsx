@@ -4,8 +4,9 @@ import { usePlayerSession } from '../../../portals/player/PlayerSessionContext';
 import { BilingualText, bi } from '../../../components/bilingual/BilingualText';
 import { PlayerPortrait } from '../../../portals/player/components/PlayerPortrait';
 
+/** Shows the active player’s identity and linked programme details, including branch and age when available. */
 export function PlayerPortalProfilePage() {
-  const { player, sport, group, coach, parent, overallScore, attendanceStats } = usePlayerSession();
+  const { player, sport, group, coach, parent, branch, overallScore, attendanceStats } = usePlayerSession();
   if (!player) return null;
 
   const score = typeof overallScore === 'number' && Number.isFinite(overallScore) ? overallScore : null;
@@ -42,6 +43,8 @@ export function PlayerPortalProfilePage() {
             <ProfileRow label={bi('Level', 'المستوى')} value={`${player.level.en} · ${player.level.ar}`} accent />
             <ProfileRow label={bi('Assigned coach', 'المدرب المعيّن')} value={coach ? `${coach.nameEn} · ${coach.nameAr}` : undefined} />
             <ProfileRow label={bi('Program ID', 'معرف البرنامج')} value={player.programId} mono />
+            <ProfileRow label={bi('Branch', 'الفرع')} value={branch ? `${branch.name.en} · ${branch.name.ar}` : undefined} />
+            <ProfileRow label={bi('Age', 'العمر')} value={player.age == null ? undefined : String(player.age)} />
           </div>
         </section>
 
